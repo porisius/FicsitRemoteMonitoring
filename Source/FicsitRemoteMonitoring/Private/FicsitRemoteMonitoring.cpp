@@ -51,6 +51,11 @@ static FCriticalSection GFRMServerLock;
 static uWS::Loop* GFRMServerLoop = nullptr;
 static uWS::App* GFRMServerApp = nullptr;
 
+// Guards EndpointSubscribers. The uWS thread changes it (subscribe, unsubscribe,
+// disconnect), the push thread reads which endpoints have subscribers, and the
+// game thread clears it on stop. Sends themselves only happen on the uWS thread.
+static FCriticalSection GFRMSubscribersLock;
+
 // The subsystem actor that started the running server. Only that actor stops it,
 // so an old session's actor being destroyed later can't shut down the server
 // that the next session started.
@@ -200,10 +205,13 @@ void AFicsitRemoteMonitoring::LogInvalidSchematicRecipes()
 void AFicsitRemoteMonitoring::StartWebSocketPushDataLoop()
 {
 	if (bHasRunningPushDataLoop) return;
-	
+
+	// Set before the thread starts, so a second subscribe arriving before the new
+	// thread runs can't start a second loop.
+	bHasRunningPushDataLoop = true;
+
 	Async(EAsyncExecution::Thread, [this]()
 	{
-		bHasRunningPushDataLoop = true;
 		UE_LOGFMT(LogHttpServer, Log, "Starting PushUpdatedData loop");
 		while (SocketRunning && !bShouldStop)
 		{
@@ -229,7 +237,10 @@ void AFicsitRemoteMonitoring::StopWebSocketServer()
 	bShouldStop = true;
 
 	// clear endpoint subscribers
-	EndpointSubscribers.Empty();
+	{
+		FScopeLock SubscribersLock(&GFRMSubscribersLock);
+		EndpointSubscribers.Empty();
+	}
 
 	// Only the actor that started the server stops it. Another instance (one that
 	// never started it, or an old session's actor destroyed after the next session
@@ -641,6 +652,7 @@ std::unordered_map<std::string, std::string> ParseQueryString(const std::string&
 
 void AFicsitRemoteMonitoring::OnClientDisconnected(uWS::WebSocket<false, true, FWebSocketUserData>* ws, int code, std::string_view message) {
     // Remove the client from all endpoint subscriptions
+    FScopeLock SubscribersLock(&GFRMSubscribersLock);
     for (auto& Elem : EndpointSubscribers) {
         Elem.Value.Remove(ws);
     }
@@ -669,6 +681,8 @@ void AFicsitRemoteMonitoring::ProcessClientRequest(uWS::WebSocket<false, true, F
     FString Action = JsonRequest->GetStringField(TEXT("action"));
     const TArray<TSharedPtr<FJsonValue>>* EndpointsArray;
     FString Endpoint;
+
+    FScopeLock SubscribersLock(&GFRMSubscribersLock);
 
     if (JsonRequest->TryGetArrayField(TEXT("endpoints"), EndpointsArray))
     {
@@ -714,7 +728,7 @@ void AFicsitRemoteMonitoring::ProcessClientRequest(uWS::WebSocket<false, true, F
 
             UE_LOG(LogHttpServer, Warning, TEXT("Client subscribed to endpoint: %s"), *Endpoint);
         }
-        else if (Action == "unsubscribe")
+        else if (Action == "unsubscribe" && EndpointSubscribers.Contains(Endpoint))
         {
             EndpointSubscribers[Endpoint].Remove(ws);
             UE_LOG(LogHttpServer, Warning, TEXT("Client unsubscribed from endpoint: %s"), *Endpoint);
@@ -724,31 +738,69 @@ void AFicsitRemoteMonitoring::ProcessClientRequest(uWS::WebSocket<false, true, F
 
 void AFicsitRemoteMonitoring::PushUpdatedData() {
 
-    for (auto& Elem : EndpointSubscribers) {
-        FString Endpoint = Elem.Key;
-        
-        if (Elem.Value.Num() == 0) {
-            continue;
-        }
+	// Runs on the push thread. uWS is single-threaded: a send() from here races the
+	// uWS thread over the loop's cork buffer (abort in AsyncSocket::cork(), or
+	// "Cork buffer must not be held across event loop iterations") and can write to
+	// a socket the uWS thread is closing. So only the data is built here; each send
+	// is handed to the uWS thread with Loop::defer().
+	TArray<FString> Endpoints;
+	{
+		FScopeLock SubscribersLock(&GFRMSubscribersLock);
+		for (const auto& Elem : EndpointSubscribers) {
+			if (Elem.Value.Num() > 0) {
+				Endpoints.Add(Elem.Key);
+			}
+		}
+	}
 
-        bool bSuccess = false;
-    	int32 ErrorCode = 404;
+	for (const FString& Endpoint : Endpoints) {
+		if (GFRMShuttingDown.load(std::memory_order_acquire)) {
+			return;
+		}
 
-    	FRequestData RequestData = FRequestData();
-    	RequestData.bIsAuthorized = true;
+		bool bSuccess = false;
+		int32 ErrorCode = 404;
 
-        FString Json;
+		FRequestData RequestData = FRequestData();
+		RequestData.bIsAuthorized = true;
 
-    	this->HandleEndpoint(Endpoint, RequestData, bSuccess, ErrorCode, Json, EInterfaceType::Socket);
+		FString Json;
 
-    	FTCHARToUTF8 Converted(*Json);
-    	const char* UWSOutput = Converted.Get();
-    	
-        // Broadcast updated data to all clients subscribed to this endpoint
-        for (uWS::WebSocket<false, true, FWebSocketUserData>* Client : Elem.Value) {
-            Client->send(UWSOutput, uWS::OpCode::TEXT);
-        }
-    }
+		this->HandleEndpoint(Endpoint, RequestData, bSuccess, ErrorCode, Json, EInterfaceType::Socket);
+
+		const FTCHARToUTF8 Converted(*Json);
+		std::string Payload(Converted.Get(), Converted.Length());
+
+		FScopeLock ServerLock(&GFRMServerLock);
+		if (!GFRMServerLoop) {
+			return;
+		}
+
+		GFRMServerLoop->defer([this, Endpoint, Payload = std::move(Payload)]() {
+			// Stopping raises this before it closes the server; this actor may be gone after that.
+			if (GFRMShuttingDown.load(std::memory_order_acquire)) {
+				return;
+			}
+
+			// Look the subscribers up now, on the uWS thread: a client that disconnected
+			// since the data was built has been removed, so its socket is never touched.
+			FScopeLock SubscribersLock(&GFRMSubscribersLock);
+			const TSet<uWS::WebSocket<false, true, FWebSocketUserData>*>* Subscribers = EndpointSubscribers.Find(Endpoint);
+			if (!Subscribers) {
+				return;
+			}
+
+			// A send can close its own socket (too much backpressure), and the close
+			// handler removes it from the set, so iterate over a copy.
+			const TArray<uWS::WebSocket<false, true, FWebSocketUserData>*> Clients = Subscribers->Array();
+			for (uWS::WebSocket<false, true, FWebSocketUserData>* Client : Clients) {
+				const TSet<uWS::WebSocket<false, true, FWebSocketUserData>*>* Current = EndpointSubscribers.Find(Endpoint);
+				if (Current && Current->Contains(Client)) {
+					Client->send(Payload, uWS::OpCode::TEXT);
+				}
+			}
+		});
+	}
 }
 
 void AFicsitRemoteMonitoring::HandleGetRequest(uWS::HttpResponse<false>* res, uWS::HttpRequest* req, FString FilePath)
