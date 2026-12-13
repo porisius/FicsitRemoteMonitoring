@@ -5,7 +5,58 @@
 #include "FGSporeFlower.h"
 #include "FicsitRemoteMonitoring.h"
 #include "RemoteMonitoringLibrary.h"
+#include "Equipment/FGBuildGun.h"
+#include "Equipment/FGEquipment.h"
+#include "Equipment/FGHoverPack.h"
 #include "Kismet/GameplayStatics.h"
+#include "Resources/FGEquipmentDescriptor.h"
+
+TArray<TSharedPtr<FJsonValue>> UPlayerLibrary::GetEquipmentJSON(const AFGCharacterPlayer* PlayerCharacter) {
+
+	static const TPair<EEquipmentSlot, const TCHAR*> Slots[] = {
+		{ EEquipmentSlot::ES_ARMS, TEXT("Arms") },
+		{ EEquipmentSlot::ES_BACK, TEXT("Back") },
+		{ EEquipmentSlot::ES_LEGS, TEXT("Legs") },
+		{ EEquipmentSlot::ES_HEAD, TEXT("Head") },
+		{ EEquipmentSlot::ES_BODY, TEXT("Body") },
+	};
+
+	TArray<TSharedPtr<FJsonValue>> JEquipmentArray;
+
+	for (const TPair<EEquipmentSlot, const TCHAR*>& Slot : Slots) {
+		AFGEquipment* Equipment = PlayerCharacter->GetEquipmentInSlot(Slot.Key);
+		if (!IsValid(Equipment)) continue;
+
+		FString Name = Equipment->GetClass()->GetName();
+		FString ClassName = Name;
+
+		// The build gun has no item and takes over the arms slot, so only use the slot's item if it is this equipment
+		const TSubclassOf<UFGItemDescriptor> ItemClass = PlayerCharacter->GetActiveEquipmentItem(Slot.Key).GetItemClass();
+		if (IsValid(ItemClass) && ItemClass->IsChildOf(UFGEquipmentDescriptor::StaticClass())
+			&& UFGEquipmentDescriptor::GetEquipmentClass(ItemClass) == Equipment->GetClass()) {
+			Name = UFGItemDescriptor::GetItemName(ItemClass).ToString();
+			ClassName = ItemClass->GetName();
+		}
+		else if (Equipment->IsA<AFGBuildGun>()) {
+			Name = TEXT("Build Gun");
+		}
+
+		TSharedPtr<FJsonObject> JEquipment = MakeShared<FJsonObject>();
+		JEquipment->Values.Add("Slot", MakeShared<FJsonValueString>(Slot.Value));
+		JEquipment->Values.Add("Name", MakeShared<FJsonValueString>(Name));
+		JEquipment->Values.Add("ClassName", MakeShared<FJsonValueString>(ClassName));
+
+		// Wearing a hoverpack is not the same as flying with it, so also report its state and power draw
+		if (const AFGHoverPack* HoverPack = Cast<AFGHoverPack>(Equipment)) {
+			JEquipment->Values.Add("Active", MakeShared<FJsonValueBoolean>(HoverPack->IsHoverActive()));
+			JEquipment->Values.Add("PowerInfo", MakeShared<FJsonValueObject>(getPowerConsumptionJSON(HoverPack->mPowerInfo)));
+		}
+
+		JEquipmentArray.Add(MakeShared<FJsonValueObject>(JEquipment));
+	}
+
+	return JEquipmentArray;
+}
 
 void UPlayerLibrary::getPlayer(UObject* WorldContext, FRequestData RequestData, TArray<TSharedPtr<FJsonValue>>& OutJsonArray) {
 
@@ -38,6 +89,7 @@ void UPlayerLibrary::getPlayer(UObject* WorldContext, FRequestData RequestData, 
 		JPlayer->Values.Add("PlayerHP", MakeShared<FJsonValueNumber>(PlayerCharacter->GetHealthComponent()->GetCurrentHealth()));
 		JPlayer->Values.Add("Dead", MakeShared<FJsonValueBoolean>(PlayerCharacter->GetHealthComponent()->IsDead()));
 		JPlayer->Values.Add("Inventory", MakeShared<FJsonValueArray>(GetInventoryJSON(PlayerInventory)));
+		JPlayer->Values.Add("Equipment", MakeShared<FJsonValueArray>(GetEquipmentJSON(PlayerCharacter)));
 		JPlayer->Values.Add("features", MakeShared<FJsonValueObject>(getActorFeaturesJSON(Player, PlayerName, "Player")));
 
 		OutJsonArray.Add(MakeShared<FJsonValueObject>(JPlayer));
