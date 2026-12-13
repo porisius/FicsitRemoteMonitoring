@@ -46,7 +46,7 @@ TArray<TSharedPtr<FJsonValue>> UPlayerLibrary::GetEquipmentJSON(const AFGCharact
 		JEquipment->Values.Add("Name", MakeShared<FJsonValueString>(Name));
 		JEquipment->Values.Add("ClassName", MakeShared<FJsonValueString>(ClassName));
 
-		// Wearing a hoverpack is not the same as flying with it, so also report its state and power draw
+		// A hoverpack draws power whenever it is connected, hovering or not, so report both
 		if (const AFGHoverPack* HoverPack = Cast<AFGHoverPack>(Equipment)) {
 			JEquipment->Values.Add("Active", MakeShared<FJsonValueBoolean>(HoverPack->IsHoverActive()));
 			JEquipment->Values.Add("PowerInfo", MakeShared<FJsonValueObject>(getPowerConsumptionJSON(HoverPack->mPowerInfo)));

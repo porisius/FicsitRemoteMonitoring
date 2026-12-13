@@ -33,7 +33,7 @@ include::../Models/_inventoryItem.adoc[]
 | {depth}  Name | String | Name of the equipment.
 | {depth}  ClassName | String | Class Name of the item (the build gun has no item, so its own class name is used).
 | {depth}  Active | Boolean | Hoverpack only: is the player hovering with it?
-| {depth}  PowerInfo | Object | Hoverpack only: the circuit it is connected to and the power it draws.
+| {depth}  PowerInfo | Object | Hoverpack only: the circuit it is connected to and the power it draws. It draws power whenever it is connected, even when `Active` is false.
 | {depth}    CircuitGroupID | Integer | The group this circuit belongs to. (-1 = not connected)
 | {depth}    CircuitID | Integer | This circuit's unique identifier. (-1 = not connected)
 | {depth}    FuseTriggered | Boolean | Has the fuse tripped?
