@@ -10,6 +10,7 @@
 #include "FGTrain.h"
 #include "Subsystem/ModSubsystem.h"
 #include "RemoteMonitoringLibrary.h"
+#include "FGOptionInterface.h"
 
 THIRD_PARTY_INCLUDES_START
 #include "ThirdParty/uWebSockets/App.h"
@@ -119,7 +120,16 @@ private:
 	bool bHasRunningPushDataLoop = false;
 
 	FString AuthenticationToken{};
-	
+
+	/** Applies uWS.Autostart / uWS.Port changes made while the save is running
+	 *  (Server Manager, the server API's ApplyServerOptions, /frm config). */
+	FOnOptionUpdated WebServerOptionDelegate;
+	/** Port the current web server was started on. */
+	int32 WebServerPort = 0;
+	void SubscribeToWebServerOptions();
+	void UnsubscribeFromWebServerOptions();
+	void OnWebServerOptionUpdated(FString StrId, FVariant Value);
+
 	friend class UFGPowerCircuitGroup;
 	friend class AFGRailroadSubsystem;
 

@@ -18,6 +18,12 @@ class FICSITREMOTEMONITORING_API UFRMConfigManager : public UBlueprintFunctionLi
 
 public:
 
+	/** Full user-setting name for a short ID, e.g. "uWS.Port" -> "FicsitRemoteMonitoring.Server.uWS.Port" on a dedicated server. */
+	static FString GetFullSettingName(const FString& StrID)
+	{
+		return TEXT("FicsitRemoteMonitoring.") + FString(IsRunningDedicatedServer() ? "Server." : "") + StrID;
+	}
+
 	/** Gets a config value and converts it to the requested type if possible. */
 	template<typename T>
 	static bool GetConfig(const FString& StrID, T& OutValue)

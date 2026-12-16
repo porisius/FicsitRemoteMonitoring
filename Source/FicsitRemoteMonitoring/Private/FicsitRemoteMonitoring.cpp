@@ -154,7 +154,18 @@ void AFicsitRemoteMonitoring::BeginPlay()
 	{
 		StartWebSocketServer(true);
 	}
-	
+	else
+	{
+		// Without this line a server with Autostart off logs nothing about the web
+		// server at all, which is hard to tell apart from a broken install.
+		UE_LOG(LogHttpServer, Log, TEXT("Web server not started: %s is off. Turn it on in Server Manager (or the server API's ApplyServerOptions) to start it now and on every load, or use /frm http start in chat."),
+			*UFRMConfigManager::GetFullSettingName(TEXT("uWS.Autostart")));
+	}
+
+	// Start the web server / move it to a new port as soon as those settings change,
+	// instead of only on the next save load.
+	SubscribeToWebServerOptions();
+
 	if (UFRMConfigManager::GetConfigOrDefault<bool>(TEXT("Serial.Autostart"), false))
 	{
 		InitSerialDevice();
@@ -219,9 +230,61 @@ void AFicsitRemoteMonitoring::StartWebSocketPushDataLoop()
 
 void AFicsitRemoteMonitoring::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	// The user settings object outlives this actor (session reloads): stop listening first.
+	UnsubscribeFromWebServerOptions();
+
 	// Ensure the server is stopped during normal gameplay exit
 	StopWebSocketServer();
 	Super::EndPlay(EndPlayReason);
+}
+
+void AFicsitRemoteMonitoring::SubscribeToWebServerOptions()
+{
+	UFGGameUserSettings* UserSettings = UFGGameUserSettings::GetFGGameUserSettings();
+	if (!UserSettings) return;
+
+	WebServerOptionDelegate = FOnOptionUpdated::CreateUObject(this, &AFicsitRemoteMonitoring::OnWebServerOptionUpdated);
+	UserSettings->SubscribeToOptionUpdate(UFRMConfigManager::GetFullSettingName(TEXT("uWS.Autostart")), WebServerOptionDelegate);
+	UserSettings->SubscribeToOptionUpdate(UFRMConfigManager::GetFullSettingName(TEXT("uWS.Port")), WebServerOptionDelegate);
+}
+
+void AFicsitRemoteMonitoring::UnsubscribeFromWebServerOptions()
+{
+	if (!WebServerOptionDelegate.IsBound() || !GEngine) return;
+
+	if (UFGGameUserSettings* UserSettings = UFGGameUserSettings::GetFGGameUserSettings())
+	{
+		UserSettings->UnsubscribeToOptionUpdate(UFRMConfigManager::GetFullSettingName(TEXT("uWS.Autostart")), WebServerOptionDelegate);
+		UserSettings->UnsubscribeToOptionUpdate(UFRMConfigManager::GetFullSettingName(TEXT("uWS.Port")), WebServerOptionDelegate);
+	}
+	WebServerOptionDelegate.Unbind();
+}
+
+void AFicsitRemoteMonitoring::OnWebServerOptionUpdated(FString StrId, FVariant Value)
+{
+	const bool bServing = SocketRunning && !GFRMShuttingDown.load(std::memory_order_acquire);
+
+	if (StrId == UFRMConfigManager::GetFullSettingName(TEXT("uWS.Autostart")))
+	{
+		// Turning it on starts the server now. Turning it off only affects the next
+		// load: a server started with /frm http start keeps running.
+		if (UFRMConfigManager::GetConfigOrDefault<bool>(TEXT("uWS.Autostart"), false) && !bServing)
+		{
+			UE_LOG(LogHttpServer, Log, TEXT("%s turned on: starting the web server."), *StrId);
+			StartWebSocketServer(true);
+		}
+		return;
+	}
+
+	// uWS.Port: move a running server to the new port. A stopped one picks it up on start.
+	const int32 NewPort = UFRMConfigManager::GetConfigOrDefault<int32>(TEXT("uWS.Port"), 8080);
+	if (bServing && NewPort != WebServerPort)
+	{
+		UE_LOG(LogHttpServer, Log, TEXT("%s changed from %d to %d: restarting the web server."), *StrId, WebServerPort, NewPort);
+		StopWebSocketServer();
+		// Waits for the old server thread to finish (port released) before listening again.
+		StartWebSocketServer(true);
+	}
 }
 
 void AFicsitRemoteMonitoring::StopWebSocketServer()
@@ -328,13 +391,15 @@ void AFicsitRemoteMonitoring::StartWebSocketServer(bool bSkipIfRunning)
 	GFRMServerOwner.store(this);
 	SocketRunning = true;
 
+	// Read on the game thread; the server thread uses this copy.
+	WebServerPort = UFRMConfigManager::GetConfigOrDefault<int32>(TEXT("uWS.Port"), 8080);
+
         // WebSocket server logic runs in a separate thread
-        WebServer = Async(EAsyncExecution::Thread, [this]() {
+        WebServer = Async(EAsyncExecution::Thread, [this, port = WebServerPort]() {
             try {
                 auto app = uWS::App();
                 auto World = GetWorld();
 
-            	const int32 port = UFRMConfigManager::GetConfigOrDefault<int32>(TEXT("uWS.Port"), 8080);
             	const FString Root = UFRMConfigManager::GetConfigOrDefault<FString>(TEXT("uWS.Root"), "");            	
 
                 FString ModPath = FPaths::ProjectModsDir() + "GameFeatures/FicsitRemoteMonitoring/";
