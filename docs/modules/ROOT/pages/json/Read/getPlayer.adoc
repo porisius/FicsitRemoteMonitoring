@@ -28,6 +28,18 @@ include::../Models/_location.adoc[]
 | Inventory | Object[] | A list of items.
 include::../Models/_inventoryItem.adoc[]
 
+| Equipment | Object[] | What the player has equipped, one entry per slot in use. An item that is only carried is in `Inventory` instead.
+| {depth}  Slot | String | Arms, Back, Legs, Head or Body.
+| {depth}  Name | String | Name of the equipment.
+| {depth}  ClassName | String | Class Name of the item (the build gun has no item, so its own class name is used).
+| {depth}  Active | Boolean | Hoverpack only: is the player hovering with it?
+| {depth}  PowerInfo | Object | Hoverpack only: the circuit it is connected to and the power it draws. It draws power whenever it is connected, even when `Active` is false.
+| {depth}    CircuitGroupID | Integer | The group this circuit belongs to. (-1 = not connected)
+| {depth}    CircuitID | Integer | This circuit's unique identifier. (-1 = not connected)
+| {depth}    FuseTriggered | Boolean | Has the fuse tripped?
+| {depth}    PowerConsumed | Float | Current power consumption.
+| {depth}    MaxPowerConsumed | Float | Current maximum power consumption.
+
 include::../Models/_features.adoc[]
 
 |===
@@ -92,6 +104,21 @@ include::../Models/_features.adoc[]
         "ClassName": "BP_EquipmentDescriptorHoverPack_C",
         "Amount": 1,
         "MaxAmount": 1
+      }
+    ],
+    "Equipment": [
+      {
+        "Slot": "Back",
+        "Name": "Hoverpack",
+        "ClassName": "BP_EquipmentDescriptorHoverPack_C",
+        "Active": true,
+        "PowerInfo": {
+          "CircuitGroupID": 0,
+          "CircuitID": 1,
+          "FuseTriggered": false,
+          "PowerConsumed": 100,
+          "MaxPowerConsumed": 100
+        }
       }
     ],
     "features": {
