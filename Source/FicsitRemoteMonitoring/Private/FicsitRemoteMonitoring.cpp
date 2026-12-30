@@ -1023,12 +1023,12 @@ void AFicsitRemoteMonitoring::InitAPIRegistry()
 	RegisterEndpoint(FAPIEndpoint("GET", "getBelts", &ULogistics::getBelts));
 	RegisterEndpoint(FAPIEndpoint("GET", "getLifts", &ULogistics::getLifts));
 	RegisterEndpoint(FAPIEndpoint("GET", "getElevators", &USupport::getElevators));
-	RegisterEndpoint(FAPIEndpoint("GET", "getBiomassGenerator", &UPower::getBiomassGenerator));
+	RegisterEndpoint(FAPIEndpoint("GET", "getBiomassGenerator", &UPower::getBiomassGenerator).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getBlender", &UFactoryLibrary::getBlender));
 	RegisterEndpoint(FAPIEndpoint("GET", "getCables", &UPower::getCables));
 	RegisterEndpoint(FAPIEndpoint("GET", "getPowerPoles", &UPower::getPowerPoles).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getCloudInv", &UInventory::getCloudInv));
-	RegisterEndpoint(FAPIEndpoint("GET", "getCoalGenerator", &UPower::getCoalGenerator));
+	RegisterEndpoint(FAPIEndpoint("GET", "getCoalGenerator", &UPower::getCoalGenerator).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getConstructor", &UFactoryLibrary::getConstructor));
 	RegisterEndpoint(FAPIEndpoint("GET", "getConverter", &UFactoryLibrary::getConverter));
 	RegisterEndpoint(FAPIEndpoint("GET", "getCrateInv", &UInventory::getCrateInv).RequiresGameThread());
@@ -1047,8 +1047,8 @@ void AFicsitRemoteMonitoring::InitAPIRegistry()
 	// RequiresGameThread: same GetProductivity() game-thread check as getExtractor.
 	RegisterEndpoint(FAPIEndpoint("GET", "getFluidBuffer", &UInventory::getFluidBuffer));
 	RegisterEndpoint(FAPIEndpoint("GET", "getFrackingActivator", &UResources::getFrackingActivator).RequiresGameThread());
-	RegisterEndpoint(FAPIEndpoint("GET", "getFuelGenerator", &UPower::getFuelGenerator));
-	RegisterEndpoint(FAPIEndpoint("GET", "getGeothermalGenerator", &UPower::getGeothermalGenerator));
+	RegisterEndpoint(FAPIEndpoint("GET", "getFuelGenerator", &UPower::getFuelGenerator).RequiresGameThread());
+	RegisterEndpoint(FAPIEndpoint("GET", "getGeothermalGenerator", &UPower::getGeothermalGenerator).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getHazards", &UEnvironment::getHazards).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getHUBTerminal", &USupport::getHubTerminal).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getHyperEntrance", &UHypertubes::getHyperEntrance));
@@ -1057,7 +1057,7 @@ void AFicsitRemoteMonitoring::InitAPIRegistry()
 	RegisterEndpoint(FAPIEndpoint("GET", "getManufacturer", &UFactoryLibrary::getManufacturer));
 	RegisterEndpoint(FAPIEndpoint("GET", "getMapMarkers", &USession::getMapMarkers));
 	RegisterEndpoint(FAPIEndpoint("GET", "getModList", &USession::getModList));
-	RegisterEndpoint(FAPIEndpoint("GET", "getNuclearGenerator", &UPower::getNuclearGenerator));
+	RegisterEndpoint(FAPIEndpoint("GET", "getNuclearGenerator", &UPower::getNuclearGenerator).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getPackager", &UFactoryLibrary::getPackager));
 	RegisterEndpoint(FAPIEndpoint("GET", "getParticle", &UFactoryLibrary::getParticle));
 	// RequiresGameThread: reads the live fluid simulation (content, flow) of every pipe
@@ -1094,15 +1094,19 @@ void AFicsitRemoteMonitoring::InitAPIRegistry()
 	RegisterEndpoint(FAPIEndpoint("GET", "getSinkList", &USession::getSinkList).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getSmelter", &UFactoryLibrary::getSmelter));
 	RegisterEndpoint(FAPIEndpoint("GET", "getSpaceElevator", &USupport::getSpaceElevator));
+	RegisterEndpoint(FAPIEndpoint("GET", "getSpaceElevator", &USupport::getSpaceElevator).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getStorageInv", &UInventory::getStorageInv));
 	RegisterEndpoint(FAPIEndpoint("GET", "getSwitches", &UPower::getSwitches));
 	RegisterEndpoint(FAPIEndpoint("GET", "getThroughputCounter", &ULogistics::getThroughputCounter));
 	RegisterEndpoint(FAPIEndpoint("GET", "getSPWN", &USupport::getSPWN));
 	RegisterEndpoint(FAPIEndpoint("GET", "getTractor", &UVehicles::getTractor).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getTradingPost", &USupport::getTradingPost));
-	RegisterEndpoint(FAPIEndpoint("GET", "getTrains", &UTrains::getTrains));
+	RegisterEndpoint(FAPIEndpoint("GET", "getTradingPost", &USupport::getTradingPost).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getTrainRails", &UTrains::getTrainRails));
 	RegisterEndpoint(FAPIEndpoint("GET", "getTrainStation", &UTrains::getTrainStation));
+	RegisterEndpoint(FAPIEndpoint("GET", "getTrains", &UTrains::getTrains).RequiresGameThread());
+	RegisterEndpoint(FAPIEndpoint("GET", "getTrainRails", &UTrains::getTrainRails).RequiresGameThread());
+	RegisterEndpoint(FAPIEndpoint("GET", "getTrainStation", &UTrains::getTrainStation).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getTruck", &UVehicles::getTruck).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getTruckStation", &UVehicles::getTruckStation));
 	RegisterEndpoint(FAPIEndpoint("GET", "getWorldInv", &UInventory::getWorldInv));
@@ -1113,7 +1117,7 @@ void AFicsitRemoteMonitoring::InitAPIRegistry()
 	RegisterEndpoint(FAPIEndpoint("GET", "getTapes", &UResources::getTapes));
 	RegisterEndpoint(FAPIEndpoint("GET", "getUObjectCount", &USession::getUObjectCount).UseFirstObject());
 	RegisterEndpoint(FAPIEndpoint("GET", "getBlueprints", &USession::getBlueprints));
-	RegisterEndpoint(FAPIEndpoint("GET", "getTrainSignals", &UTrains::getTrainSignals));
+	RegisterEndpoint(FAPIEndpoint("GET", "getTrainSignals", &UTrains::getTrainSignals).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getVehiclePaths", &UVehicles::getVehiclePaths));
 	RegisterEndpoint(FAPIEndpoint("GET", "getCreatures", &UPlayerLibrary::getCreatures));
 
@@ -1123,6 +1127,7 @@ void AFicsitRemoteMonitoring::InitAPIRegistry()
 	//FRM API Endpoint Groups
 	RegisterEndpoint(FAPIEndpoint("GET", "getFactory", &UFactoryLibrary::getFactory));
 	RegisterEndpoint(FAPIEndpoint("GET", "getGenerators", &UPower::getGenerators));
+	RegisterEndpoint(FAPIEndpoint("GET", "getGenerators", &UPower::getGenerators).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getVehicles", &UVehicles::getVehicles).RequiresGameThread());
 
 	// post/write endpoints
