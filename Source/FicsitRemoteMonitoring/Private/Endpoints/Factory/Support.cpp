@@ -25,11 +25,14 @@ class AFicsitRemoteMonitoring;
 void USupport::getTradingPost(UObject* WorldContext, FRequestData RequestData, TArray<TSharedPtr<FJsonValue>>& OutJsonArray) {
 
 	AFGBuildableSubsystem* BuildableSubsystem = AFGBuildableSubsystem::Get(WorldContext->GetWorld());
-	
+	if (!IsValid(BuildableSubsystem)) return;
+
 	TArray<AFGBuildableTradingPost*> Buildables;
 	BuildableSubsystem->GetTypedBuildable<AFGBuildableTradingPost>(Buildables);
 
 	for (AFGBuildableTradingPost* TradingPost : Buildables) {
+
+		if (!IsValid(TradingPost)) continue;
 
 		TSharedPtr<FJsonObject> JTradingPost = CreateBuildableBaseJsonObject(TradingPost);
 		
@@ -102,18 +105,25 @@ void USupport::getSpaceElevator(UObject* WorldContext, FRequestData RequestData,
 	TMap<TSubclassOf<UFGItemDescriptor>, int32> CurrentProduced;
 
 	AFGBuildableSubsystem* BuildableSubsystem = AFGBuildableSubsystem::Get(WorldContext->GetWorld());
+	if (!IsValid(BuildableSubsystem)) return;
+
 	TArray<AFGBuildableSpaceElevator*> SpaceElevators;
 	BuildableSubsystem->GetTypedBuildable<AFGBuildableSpaceElevator>(SpaceElevators);
 
+	// The phase manager can be missing while a session is loading. The elevator uses it too, for its upgrade state.
+	AFGGamePhaseManager* GamePhaseManager = AFGGamePhaseManager::Get(WorldContext->GetWorld());
+	if (!IsValid(GamePhaseManager)) return;
+
+	TArray<FRemainingPhaseCost> RemainingPhaseCost;
+	GamePhaseManager->GetRemainingPhaseCosts(RemainingPhaseCost);
+
 	for (AFGBuildableSpaceElevator* SpaceElevator : SpaceElevators) {
+
+		if (!IsValid(SpaceElevator)) continue;
 
 		TSharedPtr<FJsonObject> JSpaceElevator = CreateBuildableBaseJsonObject(SpaceElevator);
 		
 		TArray<TSharedPtr<FJsonValue>> JCurrentPhaseArray;
-		TArray<FRemainingPhaseCost> RemainingPhaseCost;
-
-		AFGGamePhaseManager* GamePhaseManager = AFGGamePhaseManager::Get(WorldContext->GetWorld());
-		GamePhaseManager->GetRemainingPhaseCosts(RemainingPhaseCost);
 
 		for (FRemainingPhaseCost CurrentPhase : RemainingPhaseCost) {
 

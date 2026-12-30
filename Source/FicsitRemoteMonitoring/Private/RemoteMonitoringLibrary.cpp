@@ -152,7 +152,8 @@ TSharedPtr<FJsonObject> URemoteMonitoringLibrary::FBoxToJson(AFGBuildable* Build
 TArray<TSharedPtr<FJsonValue>> URemoteMonitoringLibrary::SplineToJSON(USplineComponent* SplineComp, float SampleDistance)
 {
 	TArray<TSharedPtr<FJsonValue>> JSpineArray;
-	
+	if (!IsValid(SplineComp)) { return JSpineArray; }
+
 	const float SplineLength = SplineComp->GetSplineLength();
 	
 	for (float Distance = 0.f; Distance <= SplineLength; Distance += SampleDistance)
@@ -320,8 +321,9 @@ bool URemoteMonitoringLibrary::IsIntInRange(int32 Number, int32 LowerBound, int3
 TMap<TSubclassOf<UFGItemDescriptor>, int32> URemoteMonitoringLibrary::GetGroupedInventoryItems(const UFGInventoryComponent* Inventory)
 {
 	TArray<FInventoryStack> InventoryStacks;
-
-	Inventory->GetInventoryStacks(InventoryStacks);
+	if (IsValid(Inventory)) {
+		Inventory->GetInventoryStacks(InventoryStacks);
+	}
 
 	return GetGroupedInventoryItems(InventoryStacks);
 }
@@ -329,8 +331,9 @@ TMap<TSubclassOf<UFGItemDescriptor>, int32> URemoteMonitoringLibrary::GetGrouped
 void URemoteMonitoringLibrary::GetGroupedInventoryItems(const UFGInventoryComponent* Inventory, TMap<TSubclassOf<UFGItemDescriptor>, int32>& InventoryItems)
 {
 	TArray<FInventoryStack> InventoryStacks;
-
-	Inventory->GetInventoryStacks(InventoryStacks);
+	if (IsValid(Inventory)) {
+		Inventory->GetInventoryStacks(InventoryStacks);
+	}
 
 	GetGroupedInventoryItems(InventoryStacks, InventoryItems);
 }
