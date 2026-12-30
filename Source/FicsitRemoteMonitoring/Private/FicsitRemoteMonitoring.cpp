@@ -352,7 +352,7 @@ FArduinoConfig AFicsitRemoteMonitoring::GetSerialConfig()
 	Config.BaudRate = UFRMConfigManager::GetConfigOrDefault<int32>("Serial.BaudRate", 9600);
 	Config.RS232_Port = UFRMConfigManager::GetConfigOrDefault<FString>("Serial.Port", "COM3");
 	Config.SerialDelay = UFRMConfigManager::GetConfigOrDefault<float>("Serial.SerialDelay", 0.5);
-	Config.SerialStack = UFRMConfigManager::GetConfigOrDefault<int32>("Serial.AutoStart", 4098);
+	Config.SerialStack = UFRMConfigManager::GetConfigOrDefault<int32>("Serial.StackSize", 4098);
 		
 	return Config;
 }
