@@ -17,7 +17,11 @@ void UEnvironment::getHazards(UObject* WorldContext, FRequestData RequestData, T
 	for (AActor* GasPillarActor : FoundActors) {
 		
 		AFGGasPillar* GasPillar = Cast<AFGGasPillar>(GasPillarActor);
-		
+		if (!IsValid(GasPillar)) continue;
+
+		// The game only hides a destroyed pillar, the actor stays in the world
+		if (GasPillar->GetDestructibleActorState() != EDestructibleActorState::DSS_Intact) continue;
+
 		TSharedPtr<FJsonObject> JGasPillar = CreateBaseJsonObject(GasPillar);
 
 		JGasPillar->Values.Add("ClassName", MakeShared<FJsonValueString>(UKismetSystemLibrary::GetClassDisplayName(GasPillar->GetClass())));
