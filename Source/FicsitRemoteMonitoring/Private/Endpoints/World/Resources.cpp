@@ -27,6 +27,9 @@ void UResources::getItemPickups(UObject* WorldContext, FRequestData RequestData,
 		AFGItemPickup* ItemPickup = Cast<AFGItemPickup>(FoundActor);
 		if (!ItemPickup) continue;
 
+		// Pickups that can respawn stay in the world, empty, after they are collected
+		if (ItemPickup->IsPickedUp()) continue;
+
 		FInventoryStack InventoryStack = ItemPickup->GetPickupItems();
 
 		TSharedPtr<FJsonObject> JItem = CreateBaseJsonObject(FoundActor);
@@ -52,6 +55,9 @@ void UResources::getUnlockItems(UObject* WorldContext, FRequestData RequestData,
 	{
 		AFGUnlockPickup* UnlockPickup = Cast<AFGUnlockPickup>(FoundActor);
 		if (!UnlockPickup) continue;
+
+		// The game only hides a collected pickup, the actor stays in the world
+		if (UnlockPickup->mPickupState == ESchematicPickupState::Collected) continue;
 
 		TSubclassOf<UFGSchematic> Schematic = UnlockPickup->mSchematic;
 		TArray<UFGUnlock*> Unlocks = UFGSchematic::GetUnlocks(Schematic);
@@ -390,10 +396,13 @@ TArray<TSharedPtr<FJsonValue>> UResources::getResourceNode_Helper(UObject* World
 
 	for (AActor* FoundActor : FoundActors) {
 
-		if (Cast<AFGResourceDeposit>(FoundActor) and !(ResourceActor == AFGResourceDeposit::StaticClass())) {
-			continue;
+		if (AFGResourceDeposit* Deposit = Cast<AFGResourceDeposit>(FoundActor)) {
+			// A mined out deposit stays in the world, hidden, until the save is reloaded
+			if (ResourceActor != AFGResourceDeposit::StaticClass() || Deposit->IsDepositEmpty()) {
+				continue;
+			}
 		}
-		
+
 		TSharedPtr<FJsonObject> JResourceNode = GetResourceNodeJSON(FoundActor, true);
 		if (!JResourceNode or (JResourceNode->GetStringField(TEXT("ClassName")) == "")) {
 			continue;
