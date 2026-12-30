@@ -35,14 +35,6 @@ void UVehicles::getTruckStation(UObject* WorldContext, FRequestData RequestData,
 			LoadMode = "Unloading";
 		};
 
-		FString Loading;
-		if (TruckStation->IsLoadUnloading()) {
-			LoadMode = "Transferring";
-		}
-		else {
-			LoadMode = "Idle";
-		};
-
 		EProductionStatus Form = TruckStation->GetProductionIndicatorStatus();
 		FString FormString = "Unknown";
 		if (Form == EProductionStatus::IS_NONE) {
@@ -69,6 +61,7 @@ void UVehicles::getTruckStation(UObject* WorldContext, FRequestData RequestData,
 
 		//JTruckStation->Values.Add("DockVehicleCount", MakeShared<FJsonValueNumber>(TruckStation->GetDockingVehicleCount())); Broken by SF 1.2
 		JTruckStation->Values.Add("LoadMode", MakeShared<FJsonValueString>(LoadMode));
+		JTruckStation->Values.Add("IsTransferring", MakeShared<FJsonValueBoolean>(TruckStation->IsLoadUnloading()));
 		JTruckStation->Values.Add("TransferRate", MakeShared<FJsonValueNumber>(TruckStation->GetItemTransferRate()));
 		JTruckStation->Values.Add("MaxTransferRate", MakeShared<FJsonValueNumber>(TruckStation->GetMaximumStackTransferRate()));
 		JTruckStation->Values.Add("StationStatus", MakeShared<FJsonValueString>(FormString));
