@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include "Buildables/FGBuildableConveyorBelt.h"
 #include "Buildables/FGBuildableConveyorLift.h"
 #include "FGResearchTreeNode.h"
@@ -116,8 +118,11 @@ private:
 
 	TFuture<void> WebServer{};
 	
-	bool bShouldStop = false;
-	bool bHasRunningPushDataLoop = false;
+	/** The WebSocket push thread. It uses this actor, so StopWebSocketServer() waits for it. */
+	TFuture<void> PushDataLoop{};
+
+	std::atomic<bool> bShouldStop{false};
+	std::atomic<bool> bHasRunningPushDataLoop{false};
 
 	FString AuthenticationToken{};
 

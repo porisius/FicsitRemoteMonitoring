@@ -91,6 +91,18 @@ static bool FRMRejectIfShuttingDown(uWS::HttpResponse<false>* Res)
 	return true;
 }
 
+// An endpoint call handed to the game thread by CallEndpoint(). Shared by both
+// threads, so the waiting one can give up without leaving the task a dangling
+// reference to its stack.
+struct FFRMGameThreadCall
+{
+	TArray<TSharedPtr<FJsonValue>> JsonValues;
+	int32 ErrorCode = 404;
+	bool bSuccess = false;
+	std::atomic<bool> bComplete{false};
+	std::atomic<bool> bAbandoned{false};
+};
+
 AFicsitRemoteMonitoring* AFicsitRemoteMonitoring::Get(UWorld* WorldContext)
 {
 	for (TActorIterator<AFicsitRemoteMonitoring> It(WorldContext, StaticClass(), EActorIteratorFlags::AllActors); It; ++It) {
@@ -221,7 +233,9 @@ void AFicsitRemoteMonitoring::StartWebSocketPushDataLoop()
 	// thread runs can't start a second loop.
 	bHasRunningPushDataLoop = true;
 
-	Async(EAsyncExecution::Thread, [this]()
+	// Called with GFRMSubscribersLock held, which also guards PushDataLoop.
+	// Capturing this is safe because StopWebSocketServer() waits for the thread.
+	PushDataLoop = Async(EAsyncExecution::Thread, [this]()
 	{
 		UE_LOGFMT(LogHttpServer, Log, "Starting PushUpdatedData loop");
 		while (SocketRunning && !bShouldStop)
@@ -229,7 +243,13 @@ void AFicsitRemoteMonitoring::StartWebSocketPushDataLoop()
 			const float PushCycle = UFRMConfigManager::GetConfigOrDefault<float>(TEXT("uWS.PushCycle"), 5.0f);
 
 			PushUpdatedData();
-			FPlatformProcess::Sleep(PushCycle);
+
+			// Sleep in short steps: StopWebSocketServer() waits for this thread
+			const double WakeTime = FPlatformTime::Seconds() + PushCycle;
+			while (SocketRunning && !bShouldStop && FPlatformTime::Seconds() < WakeTime)
+			{
+				FPlatformProcess::Sleep(0.01f);
+			}
 		}
 		UE_LOGFMT(LogHttpServer, Log, "Stopped PushUpdatedData loop");
 		bHasRunningPushDataLoop = false;
@@ -319,6 +339,20 @@ void AFicsitRemoteMonitoring::StopWebSocketServer()
 	// of walking into a half-destroyed world. It stays raised until a new server
 	// is launched, which only happens once this one's thread has finished.
 	GFRMShuttingDown.store(true, std::memory_order_release);
+
+	// Wait for the push thread, which uses this actor (#249). The barrier above makes
+	// it leave CallEndpoint() even while its game thread task is queued behind us, and
+	// stops ProcessClientRequest() from starting a new loop. Don't hold the lock while
+	// waiting: the push thread takes it too.
+	TFuture<void> StoppingPushDataLoop;
+	{
+		FScopeLock SubscribersLock(&GFRMSubscribersLock);
+		StoppingPushDataLoop = MoveTemp(PushDataLoop);
+	}
+	if (StoppingPushDataLoop.IsValid() && !StoppingPushDataLoop.WaitFor(FTimespan::FromSeconds(10)))
+	{
+		UE_LOG(LogHttpServer, Error, TEXT("The PushUpdatedData loop did not stop within 10 seconds."));
+	}
 
     // Signal the WebSocket server to stop
     if (WebServer.IsValid())
@@ -749,6 +783,9 @@ void AFicsitRemoteMonitoring::ProcessClientRequest(uWS::WebSocket<false, true, F
 
     FScopeLock SubscribersLock(&GFRMSubscribersLock);
 
+    // Checked under the lock: StopWebSocketServer() may have run since the message handler checked
+    if (GFRMShuttingDown.load(std::memory_order_acquire)) return;
+
     if (JsonRequest->TryGetArrayField(TEXT("endpoints"), EndpointsArray))
     {
         for (const TSharedPtr<FJsonValue>& EndpointValue : *EndpointsArray)
@@ -843,13 +880,14 @@ void AFicsitRemoteMonitoring::PushUpdatedData() {
 
 		GFRMServerLoop->defer([this, Endpoint, Payload = std::move(Payload)]() {
 			// Stopping raises this before it closes the server; this actor may be gone after that.
+			// Checked under the lock, which StopWebSocketServer() takes after raising it.
+			FScopeLock SubscribersLock(&GFRMSubscribersLock);
 			if (GFRMShuttingDown.load(std::memory_order_acquire)) {
 				return;
 			}
 
 			// Look the subscribers up now, on the uWS thread: a client that disconnected
 			// since the data was built has been removed, so its socket is never touched.
-			FScopeLock SubscribersLock(&GFRMSubscribersLock);
 			const TSet<uWS::WebSocket<false, true, FWebSocketUserData>*>* Subscribers = EndpointSubscribers.Find(Endpoint);
 			if (!Subscribers) {
 				return;
@@ -1220,38 +1258,57 @@ FCallEndpointResponse AFicsitRemoteMonitoring::CallEndpoint(UObject* WorldContex
 
         try {
             if ((EndpointInfo.bRequireGameThread || IsGarbageCollecting()) && !IsInGameThread()) {
-                FThreadSafeBool bAllocationComplete = false;
+                const TSharedRef<FFRMGameThreadCall, ESPMode::ThreadSafe> Call = MakeShared<FFRMGameThreadCall, ESPMode::ThreadSafe>();
+                Call->ErrorCode = ErrorCode;
                 // The task can run long after it was queued (e.g. the game thread is busy loading a new
                 // session), by which time the world may have been torn down and WorldContext freed.
                 // Hold it weakly and re-check on the game thread instead of dereferencing a stale pointer.
                 // Copy what the task needs: this actor (and its APIEndpoints) belongs to that world too.
                 TWeakObjectPtr<UObject> WeakWorldContext = WorldContext;
                 const auto FunctionPtr = EndpointInfo.FunctionPtr;
-                AsyncTask(ENamedThreads::GameThread, [FunctionPtr, WeakWorldContext, RequestData, &JsonArray, &bAllocationComplete, &ErrorCode, &bSuccess]() {
+                AsyncTask(ENamedThreads::GameThread, [FunctionPtr, WeakWorldContext, RequestData, Call]() {
+					// The web server stopped while this was queued: nobody is waiting for the answer
+					if (Call->bAbandoned) return;
+
 					UObject* LiveWorldContext = WeakWorldContext.Get();
 					UWorld* World = IsValid(LiveWorldContext) ? LiveWorldContext->GetWorld() : nullptr;
 					if (!IsValid(World) || World->bIsTearingDown)
 					{
 						UE_LOG(LogHttpServer, Warning, TEXT("Blocked API call: World went away before the request ran."));
-						ErrorCode = 503;
+						Call->ErrorCode = 503;
 						TSharedPtr<FJsonObject> JError = MakeShared<FJsonObject>();
 						JError->SetStringField(TEXT("error"), TEXT("Blocked API call: World not ready."));
-						JsonArray.Add(MakeShared<FJsonValueObject>(JError));
-						bAllocationComplete = true;
+						Call->JsonValues.Add(MakeShared<FJsonValueObject>(JError));
+						Call->bComplete = true;
 						return;
 					}
 					if (FunctionPtr)
 					{
-						(FunctionPtr)(LiveWorldContext, RequestData, JsonArray);  // Use direct function call
-						ErrorCode = 200;
-						bSuccess = true;
+						(FunctionPtr)(LiveWorldContext, RequestData, Call->JsonValues);  // Use direct function call
+						Call->ErrorCode = 200;
+						Call->bSuccess = true;
 					}
-					bAllocationComplete = true;
+					Call->bComplete = true;
 				});
 
-                while (!bAllocationComplete) {
+                // Calls from the web server give up once it is stopping: the game thread may be in
+                // StopWebSocketServer(), waiting for this very thread. Other callers keep waiting,
+                // since they also work while the web server is stopped.
+                const bool bFromWebServer = RequestData.Interface == EInterfaceType::Web || RequestData.Interface == EInterfaceType::Socket;
+                while (!Call->bComplete) {
+                    if (bFromWebServer && GFRMShuttingDown.load(std::memory_order_acquire)) {
+                        Call->bAbandoned = true;
+                        ErrorCode = 503;
+                        AddErrorJson(JsonArray, TEXT("Server is shutting down"));
+                        Response.JsonValues = JsonArray;
+                        return Response;
+                    }
                     FPlatformProcess::Sleep(0.0001f);
                 }
+
+                JsonArray = MoveTemp(Call->JsonValues);
+                ErrorCode = Call->ErrorCode;
+                bSuccess = Call->bSuccess;
             }
 			else if (EndpointInfo.FunctionPtr)
 			{
