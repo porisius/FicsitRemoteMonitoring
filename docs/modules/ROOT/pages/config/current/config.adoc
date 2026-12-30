@@ -123,7 +123,7 @@ Leave blank or "" for default location.
 |Autostart Serial Device
 |True = Starts serial communication at startup (Requires ArduinoKit)
 
-|<prefix>.Serial.TickDelay
+|<prefix>.Serial.SerialDelay
 |mStringValue
 |Serial Tick Delay
 |Delay between updates (in seconds) to serial device. This is only used for cases with Auto_Serial. (Requires ArduinoKit)
