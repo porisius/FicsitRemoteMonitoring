@@ -64,14 +64,16 @@ void UPlayerLibrary::getPlayer(UObject* WorldContext, FRequestData RequestData, 
 
 	UGameplayStatics::GetAllActorsOfClass(WorldContext->GetWorld(), AFGCharacterPlayer::StaticClass(), FoundActors);
 	for (AActor* Player : FoundActors) {
+		AFGCharacterPlayer* PlayerCharacter = Cast<AFGCharacterPlayer>(Player);
+		if (!IsValid(PlayerCharacter)) continue;
+
 		TSharedPtr<FJsonObject> JPlayer = CreateBaseJsonObject(Player);
 
-		AFGCharacterPlayer* PlayerCharacter = Cast<AFGCharacterPlayer>(Player);
-
 		// get player inventory
-		TArray<FInventoryStack> InventoryStacks;
-		PlayerCharacter->GetInventory()->GetInventoryStacks(InventoryStacks);
-		TMap<TSubclassOf<UFGItemDescriptor>, int32> PlayerInventory = GetGroupedInventoryItems(InventoryStacks);
+		TMap<TSubclassOf<UFGItemDescriptor>, int32> PlayerInventory = GetGroupedInventoryItems(PlayerCharacter->GetInventory());
+
+		const UFGHealthComponent* HealthComponent = PlayerCharacter->GetHealthComponent();
+		const bool bHasHealth = IsValid(HealthComponent);
 
 		//TODO: Find way to get player's name when they are offline
 		FString PlayerName = GetPlayerName(PlayerCharacter);
@@ -86,8 +88,8 @@ void UPlayerLibrary::getPlayer(UObject* WorldContext, FRequestData RequestData, 
 		//JPlayer->Values.Add("PlayerID", MakeShared<FJsonValueString>(PlayerState->GetUserID()));
 		JPlayer->Values.Add("Speed", MakeShared<FJsonValueNumber>(PlayerCharacter->GetVelocity().Length() * 0.036));
 		JPlayer->Values.Add("Online", MakeShared<FJsonValueBoolean>(PlayerCharacter->IsPlayerOnline()));
-		JPlayer->Values.Add("PlayerHP", MakeShared<FJsonValueNumber>(PlayerCharacter->GetHealthComponent()->GetCurrentHealth()));
-		JPlayer->Values.Add("Dead", MakeShared<FJsonValueBoolean>(PlayerCharacter->GetHealthComponent()->IsDead()));
+		JPlayer->Values.Add("PlayerHP", MakeShared<FJsonValueNumber>(bHasHealth ? HealthComponent->GetCurrentHealth() : 0.0f));
+		JPlayer->Values.Add("Dead", MakeShared<FJsonValueBoolean>(bHasHealth && HealthComponent->IsDead()));
 		JPlayer->Values.Add("Inventory", MakeShared<FJsonValueArray>(GetInventoryJSON(PlayerInventory)));
 		JPlayer->Values.Add("Equipment", MakeShared<FJsonValueArray>(GetEquipmentJSON(PlayerCharacter)));
 		JPlayer->Values.Add("features", MakeShared<FJsonValueObject>(getActorFeaturesJSON(Player, PlayerName, "Player")));

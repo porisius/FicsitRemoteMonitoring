@@ -18,11 +18,14 @@
 void UTrains::getTrains(UObject* WorldContext, FRequestData RequestData, TArray<TSharedPtr<FJsonValue>>& OutJsonArray) {
 
 	AFGRailroadSubsystem* RailroadSubsystem = AFGRailroadSubsystem::Get(WorldContext->GetWorld());
-	
+	if (!IsValid(RailroadSubsystem)) { return; }
+
 	TArray<AFGTrain*> Trains;
 	RailroadSubsystem->GetAllTrains(Trains);
 
 	for (AFGTrain* Train : Trains) {
+
+		if (!IsValid(Train)) { continue; }
 
 		TSharedPtr<FJsonObject> JTrain = CreateBaseJsonObject(Train);
 		TArray<TSharedPtr<FJsonValue>> JTimetableArray;
@@ -71,18 +74,27 @@ void UTrains::getTrains(UObject* WorldContext, FRequestData RequestData, TArray<
 			UFGLocomotiveMovementComponent* LocomotiveMovement = MultiUnitMaster->GetLocomotiveMovementComponent();
 
 			for (FTimeTableStop TrainStop : TrainStops) {
+				// A stop's station can be gone (dismantled). Keep the stop, so TimeTableIndex still points at the right one.
+				const FString StationName = IsValid(TrainStop.Station) ? TrainStop.Station->GetStationName().ToString() : TEXT("No Station");
+
 				TSharedPtr<FJsonObject> JTimetable = MakeShared<FJsonObject>();
-				JTimetable->Values.Add("StationName", MakeShared<FJsonValueString>(TrainStop.Station->GetStationName().ToString()));
+				JTimetable->Values.Add("StationName", MakeShared<FJsonValueString>(StationName));
 				JTimetableArray.Add(MakeShared<FJsonValueObject>(JTimetable));
 			};
 
-			ForwardSpeed = LocomotiveMovement->GetForwardSpeed();
-			ThrottlePercent = LocomotiveMovement->GetThrottle() * 100;
-			PowerInfo = Train->GetMultipleUnitMaster()->GetPowerInfo();
+			if (IsValid(LocomotiveMovement)) {
+				ForwardSpeed = LocomotiveMovement->GetForwardSpeed();
+				ThrottlePercent = LocomotiveMovement->GetThrottle() * 100;
+			}
+			PowerInfo = MultiUnitMaster->GetPowerInfo();
 			
-		} else {
+		} else if (IsValid(FirstVehicle)) {
 
 			TrainLocation = getActorJSON(FirstVehicle);
+
+		} else {
+
+			TrainLocation = getActorJSON(Train);
 
 		}
 
@@ -90,21 +102,30 @@ void UTrains::getTrains(UObject* WorldContext, FRequestData RequestData, TArray<
 
 		for (AFGRailroadVehicle* Railcar : Railcars) {
 
+			if (!IsValid(Railcar)) { continue; }
+
 			TSharedPtr<FJsonObject> JRailcars = MakeShared<FJsonObject>();
 
+			float RailcarMass = 0.0;
+			float RailcarPayloadMass = 0.0;
+			float RailcarMaxPayloadMass = 0.0;
+
 			UFGRailroadVehicleMovementComponent* RailcarVehicleMovement = Railcar->GetRailroadVehicleMovementComponent();
+			if (IsValid(RailcarVehicleMovement)) {
+				RailcarMass = RailcarVehicleMovement->GetMass();
+				RailcarPayloadMass = RailcarVehicleMovement->GetPayloadMass();
+				RailcarMaxPayloadMass = RailcarVehicleMovement->GetMaxPayloadMass();
+			}
 
 			JRailcars->Values.Add("Name", MakeShared<FJsonValueString>(Railcar->mDisplayName.ToString()));
 			JRailcars->Values.Add("ClassName", MakeShared<FJsonValueString>(Railcar->GetClass()->GetName()));
-			JRailcars->Values.Add("TotalMass", MakeShared<FJsonValueNumber>(RailcarVehicleMovement->GetMass()));
-			JRailcars->Values.Add("PayloadMass", MakeShared<FJsonValueNumber>(RailcarVehicleMovement->GetPayloadMass()));
-			JRailcars->Values.Add("MaxPayloadMass", MakeShared<FJsonValueNumber>(RailcarVehicleMovement->GetMaxPayloadMass()));
+			JRailcars->Values.Add("TotalMass", MakeShared<FJsonValueNumber>(RailcarMass));
+			JRailcars->Values.Add("PayloadMass", MakeShared<FJsonValueNumber>(RailcarPayloadMass));
+			JRailcars->Values.Add("MaxPayloadMass", MakeShared<FJsonValueNumber>(RailcarMaxPayloadMass));
 
 			// test if Railcar is a FreightWagon and get the inventory
 			if (AFGFreightWagon* FreightWagon = Cast<AFGFreightWagon>(Railcar)) {
-				TArray<FInventoryStack> InventoryStacks;
-				FreightWagon->GetFreightInventory()->GetInventoryStacks(InventoryStacks);
-				TMap<TSubclassOf<UFGItemDescriptor>, int32> FreightInventory = GetGroupedInventoryItems(InventoryStacks);
+				TMap<TSubclassOf<UFGItemDescriptor>, int32> FreightInventory = GetGroupedInventoryItems(FreightWagon->GetFreightInventory());
 				JRailcars->Values.Add("Inventory", MakeShared<FJsonValueArray>(GetInventoryJSON(FreightInventory)));
 			}
 			// otherwise create an empty inventory (for locomotives)
@@ -112,9 +133,9 @@ void UTrains::getTrains(UObject* WorldContext, FRequestData RequestData, TArray<
 				JRailcars->Values.Add("Inventory", MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>()));
 			}
 
-			TTotalMass = TTotalMass + RailcarVehicleMovement->GetMass();
-			TPayloadMass = TPayloadMass + RailcarVehicleMovement->GetPayloadMass();
-			TMaxPayloadMass = TMaxPayloadMass + RailcarVehicleMovement->GetMaxPayloadMass();
+			TTotalMass = TTotalMass + RailcarMass;
+			TPayloadMass = TPayloadMass + RailcarPayloadMass;
+			TMaxPayloadMass = TMaxPayloadMass + RailcarMaxPayloadMass;
 
 			JRailcarsArray.Add(MakeShared<FJsonValueObject>(JRailcars));
 		};
@@ -287,7 +308,8 @@ void UTrains::getTrainStation(UObject* WorldContext, FRequestData RequestData, T
 
 void UTrains::getTrainRails(UObject* WorldContext, FRequestData RequestData, TArray<TSharedPtr<FJsonValue>>& OutJsonArray) {
 	AFGBuildableSubsystem* BuildableSubsystem = AFGBuildableSubsystem::Get(WorldContext->GetWorld());
-	
+	if (!IsValid(BuildableSubsystem)) { return; }
+
 	const float SampleDistance = UFRMConfigManager::GetConfigOrDefault<float>(TEXT("General.SplineSampleDistance"), 75.0f);
 
 	TArray<AFGBuildableRailroadTrack*> RailroadTracks;
@@ -297,10 +319,13 @@ void UTrains::getTrainRails(UObject* WorldContext, FRequestData RequestData, TAr
 
 		if (!IsValid(RailroadTrack)) { continue; }
 
-		TSharedPtr<FJsonObject> JRailroadTrack = CreateBuildableBaseJsonObject(RailroadTrack);
-		
 		UFGRailroadTrackConnectionComponent* ConnectionZero = RailroadTrack->GetConnection(0);
 		UFGRailroadTrackConnectionComponent* ConnectionOne = RailroadTrack->GetConnection(1);
+
+		// Without both ends there is no line to draw
+		if (!IsValid(ConnectionZero) || !IsValid(ConnectionOne)) { continue; }
+
+		TSharedPtr<FJsonObject> JRailroadTrack = CreateBuildableBaseJsonObject(RailroadTrack);
 
 		FVector PointZero = ConnectionZero->GetConnectorLocation();
 		FVector PointOne = ConnectionOne->GetConnectorLocation();
