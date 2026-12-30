@@ -37,7 +37,8 @@ include::../Models/_boundingBox.adoc[]
 include::../Models/_location.adoc[]
 
 | DockVehicleCount | Integer | # of vehicles docked
-| LoadMode | String | Load/Unload Mode Set
+| LoadMode | String | Load/Unload Mode Set (Loading/Unloading)
+| IsTransferring | Boolean | Is the station loading or unloading a vehicle right now?
 | TransferRate | Float | Rate of item stacks transferred
 | MaxTransferRate | Float | Combined Max Stacks/Sec for All Vehicles at station
 | StationStatus | String | Status of Station (Idle/Loading/Unloading)
@@ -88,7 +89,8 @@ include::../Models/_features.adoc[]
       "SecondaryColor": "5F668C00"
     },
     "DockVehicleCount": 0,
-    "LoadMode": "Idle",
+    "LoadMode": "Loading",
+    "IsTransferring": false,
     "TransferRate": 0,
     "MaxTransferRate": 0,
     "StationStatus": "Error",
