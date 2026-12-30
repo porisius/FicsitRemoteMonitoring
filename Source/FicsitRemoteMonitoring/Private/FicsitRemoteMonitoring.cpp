@@ -1093,17 +1093,13 @@ void AFicsitRemoteMonitoring::InitAPIRegistry()
 	RegisterEndpoint(FAPIEndpoint("GET", "getSchematics", &UResearch::getSchematics).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getSinkList", &USession::getSinkList).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getSmelter", &UFactoryLibrary::getSmelter));
-	RegisterEndpoint(FAPIEndpoint("GET", "getSpaceElevator", &USupport::getSpaceElevator));
 	RegisterEndpoint(FAPIEndpoint("GET", "getSpaceElevator", &USupport::getSpaceElevator).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getStorageInv", &UInventory::getStorageInv));
 	RegisterEndpoint(FAPIEndpoint("GET", "getSwitches", &UPower::getSwitches));
 	RegisterEndpoint(FAPIEndpoint("GET", "getThroughputCounter", &ULogistics::getThroughputCounter));
 	RegisterEndpoint(FAPIEndpoint("GET", "getSPWN", &USupport::getSPWN));
 	RegisterEndpoint(FAPIEndpoint("GET", "getTractor", &UVehicles::getTractor).RequiresGameThread());
-	RegisterEndpoint(FAPIEndpoint("GET", "getTradingPost", &USupport::getTradingPost));
 	RegisterEndpoint(FAPIEndpoint("GET", "getTradingPost", &USupport::getTradingPost).RequiresGameThread());
-	RegisterEndpoint(FAPIEndpoint("GET", "getTrainRails", &UTrains::getTrainRails));
-	RegisterEndpoint(FAPIEndpoint("GET", "getTrainStation", &UTrains::getTrainStation));
 	RegisterEndpoint(FAPIEndpoint("GET", "getTrains", &UTrains::getTrains).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getTrainRails", &UTrains::getTrainRails).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getTrainStation", &UTrains::getTrainStation).RequiresGameThread());
@@ -1126,7 +1122,6 @@ void AFicsitRemoteMonitoring::InitAPIRegistry()
 
 	//FRM API Endpoint Groups
 	RegisterEndpoint(FAPIEndpoint("GET", "getFactory", &UFactoryLibrary::getFactory));
-	RegisterEndpoint(FAPIEndpoint("GET", "getGenerators", &UPower::getGenerators));
 	RegisterEndpoint(FAPIEndpoint("GET", "getGenerators", &UPower::getGenerators).RequiresGameThread());
 	RegisterEndpoint(FAPIEndpoint("GET", "getVehicles", &UVehicles::getVehicles).RequiresGameThread());
 
