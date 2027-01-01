@@ -13,6 +13,7 @@ Have you ever left your factory for an adventure or a side project, wondering ab
 [![Satisfactory Efficiency Terminal](https://img.shields.io/badge/Satisfactory%20Efficiency%20Terminal-232634?style=for-the-badge&logo=github&logoColor=232634&color=F2C800)](https://github.com/kikookraft/satisfactory-efficiency-terminal)
 [![Ficsit Remote Monitoring Companion Bundle](https://img.shields.io/badge/Ficsit%20Remote%20Monitoring%20Companion%20Bundle-232634?style=for-the-badge&logo=github&logoColor=232634&color=F2C800)](https://github.com/featheredtoast/satisfactory-monitoring)
 [![Ficsit Remote Monitoring Dashboard](https://img.shields.io/badge/Ficsit%20Remote%20Monitoring%20Dashboard-232634?style=for-the-badge&logo=github&logoColor=232634&color=F2C800)](https://github.com/Jonathan-Hofmann/ficsit-remote-monitoring-dasboard)
+[![HubKeeper : Maps and Compagnon for Satisfactory](https://img.shields.io/badge/HubKeeper-232634?style=for-the-badge&logo=github&logoColor=232634&color=F2C800)](https://github.com/oneMoreSteve/HubKeeper)
 
 ## Getting Started
 To start and stop the web server use: `/frm http {start/stop}`  
